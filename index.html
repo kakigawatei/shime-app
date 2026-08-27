@@ -218,6 +218,7 @@
 var STORES = { kaki:{id:"kaki",name:"柿川亭",icon:"store"}, abura:{id:"abura",name:"アブララボ",icon:"flask"} };
 var CHANNELS = { sms:"SMS", email:"メール", line:"LINE", messenger:"Messenger" };
 var LS = { suppliers:"shime_suppliers_v2", shopping:"shime_shopping", orders:"shime_orders", name:"shime_name", store:"shime_store", closing:"shime_closing", shoppresets:"shime_shoppresets" };
+var SEEDING = false; /* 初期データ生成中の印。trueの間はクラウドへ絶対に送らない（空端末の初期データが本物を上書きする事故の再発防止 2026-08-27） */
 var ANYDELI_UNIT = 1000; // anydeli客数換算単価
 var uid = function(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); };
 
@@ -241,7 +242,7 @@ function ic(n){ return IC[n]||""; }
 /* ---------- data ---------- */
 var store = {
   get:function(k,d){ try{var v=localStorage.getItem(k);return v?JSON.parse(v):d;}catch(e){return d;} },
-  set:function(k,v){ try{localStorage.setItem(k,JSON.stringify(v));}catch(e){} if(typeof cloudMark==="function")cloudMark(k); },
+  set:function(k,v){ try{localStorage.setItem(k,JSON.stringify(v));}catch(e){} if(!SEEDING && typeof cloudMark==="function")cloudMark(k); },
   suppliers:function(){ return store.get(LS.suppliers,null)||seed(); },
   saveSuppliers:function(a){ store.set(LS.suppliers,a); },
   orders:function(){ return store.get(LS.orders,[]); },
@@ -269,6 +270,9 @@ function fbAuth(){ if(fbTok&&Date.now()<fbExp)return Promise.resolve(fbTok); var
   return fbAnon(); }
 function fsUrl(id){ return "https://firestore.googleapis.com/v1/projects/"+FB.projectId+"/databases/(default)/documents/shime_docs/"+id; }
 function cloudGet(id){ return fbAuth().then(function(t){return fetch(fsUrl(id),{headers:{Authorization:"Bearer "+t}});}).then(function(r){ if(r.status===404)return null; if(!r.ok)throw new Error("get "+r.status); return r.json(); }).then(function(d){ return (d&&d.fields&&d.fields.json)?d.fields.json.stringValue:null; }); }
+/* 重要マスタは上書き前に1世代だけ退避しておく（戻せるようにする 2026-08-27） */
+function cloudBackup(id){ if(id!=="suppliers"&&id!=="presets") return Promise.resolve();
+  return cloudGet(id).then(function(prev){ if(!prev||isEmptyData(prev)) return; return cloudPut(id+"_prev",prev); }).catch(function(){}); }
 function cloudPut(id,jsonStr){ return fbAuth().then(function(t){return fetch(fsUrl(id)+"?updateMask.fieldPaths=json&updateMask.fieldPaths=ts",{method:"PATCH",keepalive:true,headers:{Authorization:"Bearer "+t,"Content-Type":"application/json"},body:JSON.stringify({fields:{json:{stringValue:jsonStr},ts:{integerValue:String(Date.now())}}})});}).then(function(r){if(!r.ok)throw new Error("put "+r.status);}); }
 /* dirtyフラグ: 「この端末の方が新しい」印。push成功まで消えない＝pullで古いクラウドに上書きされない(2026-08-02 会計入力消失の再発防止) */
 var DIRTY_KEY="shime_dirty";
@@ -277,8 +281,17 @@ function markDirty(id){ var d=getDirty(); d[id]=Date.now(); try{localStorage.set
 function clearDirty(id){ var d=getDirty(); if(d[id]!=null){ delete d[id]; try{localStorage.setItem(DIRTY_KEY,JSON.stringify(d));}catch(e){} } }
 function cloudMark(lsKey){ if(!CLOUD_ON)return; var id=null; for(var k in CLOUD) if(CLOUD[k]===lsKey) id=k; if(!id)return;
   markDirty(id);
-  setSync("同期中…"); clearTimeout(pushTimers[id]); pushTimers[id]=setTimeout(function(){ var v=localStorage.getItem(lsKey)||""; cloudPut(id,v).then(function(){clearDirty(id);setSync("同期済");}).catch(function(){setSync("後で同期");}); },700); }
+  setSync("同期中…"); clearTimeout(pushTimers[id]); pushTimers[id]=setTimeout(function(){ var v=localStorage.getItem(lsKey)||"";
+    if(looksSeed(id,v)){ clearDirty(id); setSync("同期済"); return; }   /* 初期データはクラウドへ送らない */
+    cloudBackup(id).then(function(){ return cloudPut(id,v); }).then(function(){clearDirty(id);setSync("同期済");}).catch(function(){setSync("後で同期");}); },700); }
 function flushPushes(){ for(var id in pushTimers){ if(pushTimers[id]){ clearTimeout(pushTimers[id]); pushTimers[id]=null; (function(i){ var v=localStorage.getItem(CLOUD[i])||""; cloudPut(i,v).then(function(){clearDirty(i);}).catch(function(){}); })(id); } } } /* 保留中のpushを即送信(閉じる/リロード時のデータ喪失防止) */
+/* 中身が「触っていない初期データ」かを見る。初期データでクラウドの本物を上書きしないための最後の砦（2026-08-27） */
+function looksSeed(id,js){ try{ var v=JSON.parse(js);
+    if(id==="suppliers"){ if(!Array.isArray(v)||v.length!==6) return false;
+      for(var i=0;i<v.length;i++){ if(v[i].contact) return false; }   /* 送り先が1つでも入っていれば初期データではない */
+      return true; }
+    if(id==="presets"){ return Array.isArray(v)&&v.length===12; }
+    return false; }catch(e){ return false; } }
 function isEmptyData(s){ if(s==null||s==="") return true; try{var v=JSON.parse(s); if(v==null)return true; if(Array.isArray(v))return v.length===0; if(typeof v==="object")return Object.keys(v).length===0; return false;}catch(e){return false;} }
 function cloudPullAll(){ var ids=Object.keys(CLOUD);
   return Promise.all(ids.map(function(id){ return cloudGet(id).then(function(js){return {id:id,js:js};}).catch(function(){return {id:id,js:undefined};}); })).then(function(res){
@@ -286,7 +299,7 @@ function cloudPullAll(){ var ids=Object.keys(CLOUD);
       if(r.js===undefined){}
       else if(r.js===null){ var local=localStorage.getItem(lsKey); if(local){ cloudPut(r.id,local).then(function(){clearDirty(r.id);}).catch(function(){}); } }
       else { var cur=localStorage.getItem(lsKey);
-        if(dirty[r.id]!=null && cur!=null && cur!==""){ /* この端末に未送信の新しい変更あり→pullで上書きせず、逆にローカルを送る */
+        if(dirty[r.id]!=null && cur!=null && cur!=="" && !looksSeed(r.id,cur)){ /* この端末に未送信の新しい変更あり→pullで上書きせず、逆にローカルを送る（ただし中身が初期データなら送らない） */
           if(cur!==r.js){ cloudPut(r.id,cur).then(function(){clearDirty(r.id);}).catch(function(){}); }
           else { clearDirty(r.id); }
         }
@@ -309,7 +322,7 @@ function pollSync(){
 function seedPresets(){
   var names=[["青ネギ","パック"],["白ネギ","パック"],["リンゴジュース","本"],["ブドウジュース","本"],["パインジュース","本"],["チーズ","袋"],["梅","本"],["柚子胡椒","本"],["青じそ","本"],["わさび","本"],["キムチ","パック"],["炭酸水","本"]];
   var a=names.map(function(n){return {id:uid(),name:n[0],unit:n[1]};});
-  store.saveShoppresets(a); return a;
+  SEEDING=true; store.saveShoppresets(a); SEEDING=false; return a;
 }
 function closingKey(st,dk){ return st+"_"+dk; }
 function getClosing(st,dk){ return store.closing()[closingKey(st,dk)]||null; }
@@ -391,7 +404,7 @@ function seed(){
     {id:uid(),name:"竹内農園",channel:"line",contact:"",category:"野菜・青果",av:{t:"🌿",bg:"#d7ebcf"},order:5,flexDeliver:true,items:[it("マスタード（辛口）","パック"),it("マスタード（旨味）","パック")]},
     {id:uid(),name:"アルベーロ",channel:"messenger",contact:"",category:"備品・雑貨",av:{t:"💬",bg:"linear-gradient(135deg,#8a5cf6,#e0559b)"},order:6,flexDeliver:true,items:[it("バジル","パック")]}
   ];
-  store.saveSuppliers(s); return s;
+  SEEDING=true; store.saveSuppliers(s); SEEDING=false; return s;
 }
 
 /* ---------- state ---------- */
