@@ -305,6 +305,8 @@ function cloudPullAll(){ var ids=Object.keys(CLOUD);
         }
         else if(cur!==r.js){
           if(isEmptyData(r.js) && !isEmptyData(cur)){ cloudPut(r.id,cur).catch(function(){}); } /* 空クラウドでローカルの実データを絶対に上書きしない→逆にローカルをpush */
+          else if(looksSeed(r.id,r.js) && cur && !looksSeed(r.id,cur)){ /* クラウドが初期データ・この端末に本物が残っている→端末側を守り、逆にクラウドを復元する(2026-08-27) */
+            cloudPut(r.id,cur).catch(function(){}); }
           else { try{localStorage.setItem(lsKey,r.js);}catch(e){} changed=true; }
         }
       }
