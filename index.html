@@ -287,7 +287,7 @@ function cloudMark(lsKey){ if(!CLOUD_ON)return; var id=null; for(var k in CLOUD)
 function flushPushes(){ for(var id in pushTimers){ if(pushTimers[id]){ clearTimeout(pushTimers[id]); pushTimers[id]=null; (function(i){ var v=localStorage.getItem(CLOUD[i])||""; cloudPut(i,v).then(function(){clearDirty(i);}).catch(function(){}); })(id); } } } /* 保留中のpushを即送信(閉じる/リロード時のデータ喪失防止) */
 /* 中身が「触っていない初期データ」かを見る。初期データでクラウドの本物を上書きしないための最後の砦（2026-08-27） */
 function looksSeed(id,js){ try{ var v=JSON.parse(js);
-    if(id==="suppliers"){ if(!Array.isArray(v)||v.length!==6) return false;
+    if(id==="suppliers"){ if(!Array.isArray(v)||v.length!==7) return false;
       for(var i=0;i<v.length;i++){ if(v[i].contact) return false; }   /* 送り先が1つでも入っていれば初期データではない */
       return true; }
     if(id==="presets"){ return Array.isArray(v)&&v.length===12; }
@@ -404,7 +404,13 @@ function seed(){
       items:[eggItem()]},
     {id:uid(),name:"マルヤマ包装",channel:"line",contact:"",category:"容器・包装資材",av:{t:"📦",bg:"#e4d6bd"},order:4,flexDeliver:true,items:maruyamaItems()},
     {id:uid(),name:"竹内農園",channel:"line",contact:"",category:"野菜・青果",av:{t:"🌿",bg:"#d7ebcf"},order:5,flexDeliver:true,items:[it("マスタード（辛口）","パック"),it("マスタード（旨味）","パック")]},
-    {id:uid(),name:"アルベーロ",channel:"messenger",contact:"",category:"備品・雑貨",av:{t:"💬",bg:"linear-gradient(135deg,#8a5cf6,#e0559b)"},order:6,flexDeliver:true,items:[it("バジル","パック")]}
+    {id:uid(),name:"アルベーロ",channel:"messenger",contact:"",category:"備品・雑貨",av:{t:"💬",bg:"linear-gradient(135deg,#8a5cf6,#e0559b)"},order:6,flexDeliver:true,items:[it("バジル","パック")]},
+    /* 平田牧場（2026-08-28追加）。送り先 juchu_honji@hiraboku.co.jp は
+       クラウドのマスタに入れてある。ここを空にしておかないと looksSeed が
+       「触っていない初期データ」と判定できなくなり、初期データで本物を
+       上書きする事故（2026-08-27）が再発しうる。 */
+    {id:uid(),name:"平田牧場",channel:"email",contact:"",category:"精肉・背脂",av:{t:"🐖",bg:"#f6ded7"},order:7,template:"email",flexDeliver:true,
+      items:[it("金華豚背脂","ロット"),it("金華豚チャーシュー","ロット")]}
   ];
   SEEDING=true; store.saveSuppliers(s); SEEDING=false; return s;
 }
