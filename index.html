@@ -331,9 +331,9 @@ function getClosing(st,dk){ return store.closing()[closingKey(st,dk)]||null; }
 function num(v){ v=parseFloat(v); return isNaN(v)?0:v; }
 function yen(n){ return "¥"+Math.round(n).toLocaleString("ja-JP"); }
 function cOtherTotal(c){ var s=0; (c.other||[]).forEach(function(o){ s+=num(o.amount); }); return s; }
-function cCash(c){ return num(c.kenbaiSales)+num(c.couponSales)+cOtherTotal(c); } /* 封筒に入れる金額＝エニデリ以外(券売機＋クーポン＋その他現金) */
+function cCash(c){ return num(c.kenbaiSales)+num(c.couponSales)+cOtherTotal(c); } /* 封筒に入れる金額＝エニデリ・Uber以外(券売機＋クーポン＋その他現金) */
 function cCalc(c){ if(!c) return {salesTotal:0,customers:0};
-  return { salesTotal:num(c.kenbaiSales)+num(c.anydeliSales)+num(c.couponSales)+cOtherTotal(c), customers:num(c.customers) }; }
+  return { salesTotal:num(c.kenbaiSales)+num(c.anydeliSales)+num(c.uberSales)+num(c.couponSales)+cOtherTotal(c), customers:num(c.customers) }; }
 
 /* ---------- 台帳(ジョー)との突合 ---------- */
 var LEDGER={ id:"1cMfvuwBRc6tnKoeIPAgM5wGryUXyeV5fL2XPkoIcTT8", tabs:{kaki:"🍜日次：柿川亭", abura:"🧴日次：アブララボ"} };
@@ -363,7 +363,7 @@ function renderTotsugo(){
       var dk=dayKey(-i), cd=canonD(dk); var sh=getClosing(store,dk); var lg=map[cd];
       if(!sh && !lg) continue;
       var d=todayPlus(-i); var dlabel=(d.getMonth()+1)+"/"+d.getDate()+"（"+WD[d.getDay()]+"）";
-      var shT=sh?cCalc(sh).salesTotal:null, lgT=lg?lg.uriage:null;
+      var shT=sh?cCalc(sh).salesTotal-num(sh.uberSales):null, lgT=lg?lg.uriage:null; /* 台帳に Uber 列が無いので Uber を除いて比べる 2026-11-23 */
       var right, cls="";
       if(shT!=null && lgT!=null){
         var diff=Math.round(shT-lgT);
@@ -634,12 +634,12 @@ var cOff=0;  // 入力対象日: 0=今日, -1=昨日 …（入れ忘れの後日
 function cSetOff(n){ cOff=Math.max(-6,Math.min(0,n)); render(); }
 function closingForm(){
   var dk=dayKey(cOff); var key=closingKey(CUR,dk); var d=todayPlus(cOff);
-  if(!cdraft[key]) cdraft[key]=Object.assign({kenbaiSales:"",anydeliSales:"",couponSales:"",other:[],customers:""}, getClosing(CUR,dk)||{});
+  if(!cdraft[key]) cdraft[key]=Object.assign({kenbaiSales:"",anydeliSales:"",uberSales:"",couponSales:"",other:[],customers:""}, getClosing(CUR,dk)||{});
   var c=cdraft[key]; if(!c.other) c.other=[]; var calc=cCalc(c);
   function f(field,label){ return '<div class="field"><label>'+label+'</label><div style="display:flex;align-items:center;gap:8px"><input class="input" type="number" inputmode="decimal" id="c_'+field+'" value="'+esc(c[field]==null?"":c[field])+'" oninput="cset(\''+field+'\',this.value)"><span class="iunit" style="min-width:24px">円</span></div></div>'; }
   var others=(c.other||[]).map(function(o,i){ var rf=cIsRefund(o); var av=(o.amount==null||o.amount==="")?"":(rf?""+Math.abs(num(o.amount)):o.amount);
     return '<div class="addrow" style="margin-top:8px"><input class="input" id="co_l_'+i+'" value="'+esc(o.label||"")+'" placeholder="内容（例：大盛り変更）" oninput="cOtherSet('+i+',\'label\',this.value)"><button class="sgn'+(rf?' neg':'')+'" onclick="cOtherSign('+i+')">'+(rf?'−':'＋')+'</button><input class="input'+(rf?' neg':'')+'" type="number" inputmode="decimal" value="'+esc(av)+'" placeholder="金額" style="max-width:88px" oninput="cOtherSet('+i+',\'amount\',this.value)"><button class="del" style="padding:0 8px;font-size:20px" onclick="cOtherDel('+i+')">×</button></div>'; }).join("");
-  return '<div class="card cardpad">'+f("kenbaiSales","券売機売上")+f("anydeliSales","anydeli売上（キャッシュレス）")+f("couponSales","クーポン売上")+'</div>'
+  return '<div class="card cardpad">'+f("kenbaiSales","券売機売上")+f("anydeliSales","anydeli売上（キャッシュレス）")+f("uberSales","Uber売上（タブレットの「売り上げ」）")+f("couponSales","クーポン売上")+'</div>'
     +'<div class="card cardpad"><label class="lbl-mini">その他売上（現金など・明細）</label>'
       +'<div class="cwho" style="margin-bottom:2px">券売機以外でもらった売上（例：大盛り変更 +50円／瓶ビール）。何件でも追加OK。返金があった日は「＋」ボタンを押して「−」にするとマイナス（引き算）で入れられます</div>'
       +others
@@ -647,7 +647,7 @@ function closingForm(){
     +'</div>'
     +'<div class="card cardpad"><label class="lbl-mini">自動計算</label>'
       +'<div class="irow"><div class="iname">売上合計</div><div style="font-weight:800;font-size:20px" id="c_total">'+yen(calc.salesTotal)+'</div></div>'
-      +'<div class="irow" style="background:var(--primary-l);margin:8px -6px 0;padding:12px 12px;border-radius:10px;border-bottom:0"><div class="iname" style="color:var(--primary-d);font-weight:700">封筒に入れる金額<br><span style="font-weight:500;font-size:12px;color:var(--sub)">エニデリ以外（券売機＋クーポン＋その他現金）</span></div><div style="font-weight:800;font-size:22px;color:var(--primary)" id="c_cash">'+yen(cCash(c))+'</div></div>'
+      +'<div class="irow" style="background:var(--primary-l);margin:8px -6px 0;padding:12px 12px;border-radius:10px;border-bottom:0"><div class="iname" style="color:var(--primary-d);font-weight:700">封筒に入れる金額<br><span style="font-weight:500;font-size:12px;color:var(--sub)">エニデリ・Uber以外（券売機＋クーポン＋その他現金）</span></div><div style="font-weight:800;font-size:22px;color:var(--primary)" id="c_cash">'+yen(cCash(c))+'</div></div>'
     +'</div>'
     +'<button class="btn primary" onclick="saveClosingRecord()"><span>'+ic("check")+'</span>保存する</button>';
 }
