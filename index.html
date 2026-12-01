@@ -398,7 +398,7 @@ function seed(){
   var s=[
     {id:uid(),name:"めんつう",channel:"sms",contact:"",category:"ラーメン麺",av:{t:"め",bg:"#243a6b"},order:1,
       items:mentsuItems()},
-    {id:uid(),name:"ホクショク",channel:"line",contact:"ホクショク発注のグループ",category:"食材・調味料",av:{t:"ホ",bg:"#7a2230"},order:2,
+    {id:uid(),name:"ホクショク",channel:"line",contact:"柿川亭×ホクショク発注",category:"食材・調味料",av:{t:"ホ",bg:"#7a2230"},order:2,
       items:[it("豚骨のタレ","本"),it("煮干しのタレ","本"),it("塩タレ","本"),it("生姜醤油のタレ","本"),it("味噌だれ 赤(ビリー)","本"),it("ラー油","本"),it("柿川亭のタレ","ケース"),it("メンマ","ケース"),it("にんにく","個"),it("炭酸水","ケース")]},
     {id:uid(),name:"中越鶏卵",channel:"email",contact:"",category:"卵・鶏肉",av:{t:"🥚",bg:"#efe3bf"},order:3,template:"email",stores:["kaki"],
       items:[eggItem()]},
@@ -927,9 +927,15 @@ function migrate(){
   }
   if(!done.hokushoku_line_v1){ /* 2026-12-01 masa: ホクショクは SMS → グループLINE「柿川亭×…発注」へ */
     var a12=store.suppliers(); var chC=false;
-    a12.forEach(function(s){ if(s.name==="ホクショク"&&s.channel!=="line"){ s.channel="line"; s.contact="ホクショク発注のグループ"; chC=true; } });
+    a12.forEach(function(s){ if(s.name==="ホクショク"&&s.channel!=="line"){ s.channel="line"; s.contact="柿川亭×ホクショク発注"; chC=true; } });
     if(chC) store.saveSuppliers(a12);
     done.hokushoku_line_v1=true; store.set(MK,done);
+  }
+  if(!done.hokushoku_line_v2){ /* 12/1 グループ名が決まった（masa） */
+    var a13=store.suppliers(); var chD=false;
+    a13.forEach(function(s){ if(s.name==="ホクショク"&&s.channel==="line"&&(!s.contact||s.contact==="ホクショク発注のグループ")){ s.contact="柿川亭×ホクショク発注"; chD=true; } });
+    if(chD) store.saveSuppliers(a13);
+    done.hokushoku_line_v2=true; store.set(MK,done);
   }
   if(!done.mentsu_abura_v1){
     var a11=store.suppliers(); var chB=false;
