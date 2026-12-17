@@ -568,8 +568,40 @@ function viewKaikei(){
     + closingForm()
     + banner
     +'<div class="sec mt" style="margin-bottom:14px"><h2 style="font-size:var(--fs-sec)">今月の速報</h2></div>'+summary
+    +'<div class="sec mt" style="margin-bottom:14px"><h2 style="font-size:var(--fs-sec)">デリバリーの売上</h2></div>'+deliveryCard()
     +'<div class="sec mt" style="margin-bottom:14px"><h2 style="font-size:var(--fs-sec)">台帳との突合（ジョー）</h2></div><div id="totsugo"><div class="card cardpad"><div class="cwho">読み込み中…</div></div></div>'
     +'<div class="sec mt" style="margin-bottom:14px"><h2 style="font-size:var(--fs-sec)">最近の履歴</h2></div>'+ histCard(6);
+}
+
+/* ---------- デリバリーの売上（Uber・ロケットナウ）2026-12-17 ---------- */
+var dlM=0, dlAll=false; // dlM: 0=今月, -1=先月 … ／ dlAll: 日ごとを全部出す
+function dlMove(n){ dlM=Math.max(-11,Math.min(0,dlM+n)); dlAll=false; render(); }
+function dlToggle(){ dlAll=!dlAll; render(); }
+function deliveryCard(){
+  var t=todayPlus(0), m=new Date(t.getFullYear(),t.getMonth()+dlM,1), ym=m.getFullYear()+"-"+(m.getMonth()+1)+"-";
+  var all=store.closing(), recs=[]; for(var k in all){ var r=all[k]; if(r.store===CUR&&(""+r.date).indexOf(ym)===0) recs.push(r); }
+  recs.sort(function(a,b){ return (+(""+b.date).split("-")[2])-(+(""+a.date).split("-")[2]); });
+  function has(v){ return v!=null&&v!==""; }
+  var u=0,ro=0,tot=0; recs.forEach(function(r){ u+=num(r.uberSales); ro+=num(r.rocketSales); tot+=cCalc(r).salesTotal; });
+  var showR=CUR==="kaki"||ro>0, sum=u+ro;
+  var days=recs.filter(function(r){ return has(r.uberSales)||has(r.rocketSales); });
+  var cell='flex:1;text-align:right;font-variant-numeric:tabular-nums;';
+  function big(v,l){ return '<div style="flex:1"><div style="font-size:21px;font-weight:800">'+yen(v)+'</div><div class="cwho">'+l+'</div></div>'; }
+  var rows=(dlAll?days:days.slice(0,7)).map(function(r){ var p=(""+r.date).split("-"), d=new Date(+p[0],p[1]-1,+p[2]);
+    return '<div class="irow" style="padding:10px 4px"><div style="flex:1.2;font-weight:700">'+(+p[1])+'/'+(+p[2])+'（'+WD[d.getDay()]+'）</div>'
+      +'<div style="'+cell+'">'+(has(r.uberSales)?yen(num(r.uberSales)):"—")+'</div>'
+      +(showR?'<div style="'+cell+'">'+(has(r.rocketSales)?yen(num(r.rocketSales)):"—")+'</div>':'')+'</div>'; }).join("");
+  return '<div class="card cardpad" id="dlcard">'
+    +'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">'
+      +'<button class="btn ghost" style="width:auto;padding:6px 12px" onclick="dlMove(-1)" '+(dlM<=-11?'disabled':'')+'>◀ 前の月</button>'
+      +'<span style="font-weight:800">'+m.getFullYear()+'年'+(m.getMonth()+1)+'月</span>'
+      +'<button class="btn ghost" style="width:auto;padding:6px 12px" onclick="dlMove(1)" '+(dlM>=0?'disabled':'')+'>次の月 ▶</button></div>'
+    +'<div style="display:flex;gap:10px;text-align:center;margin-top:14px">'+big(u,"Uber")+(showR?big(ro,"ロケットナウ"):"")+'</div>'
+    +'<div class="irow" style="background:var(--primary-l);margin:14px -6px 6px;padding:12px;border-radius:10px;border-bottom:0"><div class="iname" style="color:var(--primary-d);font-weight:700">デリバリー合計'+(tot>0?'<br><span style="font-weight:500;font-size:12px;color:var(--sub)">'+storeName()+'の売上の '+(sum/tot*100).toFixed(1)+'%</span>':'')+'</div><div style="font-weight:800;font-size:22px;color:var(--primary)">'+yen(sum)+'</div></div>'
+    +(rows?'<div style="display:flex;gap:8px;padding:8px 4px 2px;font-size:12px;color:var(--sub);font-weight:700"><div style="flex:1.2">日</div><div style="'+cell+'">Uber</div>'+(showR?'<div style="'+cell+'">ロケットナウ</div>':'')+'</div>'+rows
+      :'<div class="cwho" style="margin-top:8px">この月の入力はまだありません。</div>')
+    +(days.length>7?'<button class="btn ghost" style="margin-top:8px" onclick="dlToggle()">'+(dlAll?'7日分にもどす':'全部見る（'+days.length+'日分）')+'</button>':'')
+    +'</div>';
 }
 
 /* ---------- 発注 list ---------- */
